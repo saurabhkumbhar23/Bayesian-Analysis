@@ -1,0 +1,264 @@
+---
+title: "Project 1"
+author: Saurabh Kumbhar
+date: "`r Sys.Date()`"
+format: 
+  pdf:
+    code-overflow: wrap  
+    code-block-font-size: 0.9em
+    geometry: margin=1in  
+    include-in-header:
+      text: |
+        % Allow line breaks in the code/highlighting environment
+        \usepackage{fvextra}
+        \DefineVerbatimEnvironment {Highlighting}{Verbatim}{breaklines, breakanywhere, commandchars=\\\{\}}
+fontsize: 10pt
+execute:
+  echo: true
+  message: false
+  warning: false
+editor: visual
+---
+
+## Introduction
+
+This project examines how effective different teaching methods are in helping students pass an exam, using a Bayesian statistical approach. The exam results are modelled with binomial distributions, and prior beliefs about the pass rates are incorporated through conjugate Beta priors.\
+The analysis is carried out in two stages. First, we focus solely on Method A and perform inference on its pass rate. In the second stage, we analyse both Method A and Method B together using Stan, with the aim of determining whether the new teaching method performs better than the existing one.
+
+## Question 1 
+
+Let $\theta_A$ denote the probability that a student passes the exam under Method A. Based on information from the previous academic year, where 130 out of 200 students passed the exam. In Bayesian Analysis, this information is used to construct a **prior distribution.** Since, the likelihood is binomial, the conjugate prior is a **Beta Distribution.**
+
+Hence, we specify a **Beta prior distribution**:
+
+$$
+\theta_A \sim Beta (130, 70)
+$$
+
+This is because 130 students passed and 70 students failed.
+
+```{r}
+alpha_prior <- 130
+beta_prior <- 70
+```
+
+### Verify the prior mean
+
+The mean of a beta distribution is $(\alpha / (\alpha+\beta))$, so that we can check if the distribution is centered at the same sample proportion.
+
+```{r, fig.width=4.5, fig.height=3.0}
+curve(dbeta(x, alpha_prior, beta_prior),
+      from = 0, to = 1,
+      xlab = expression(theta[A]),
+      ylab = "Density",
+      main = "Prior distribution for theta_A")
+```
+
+### Calculate $(Pr(\theta_A < 0.5))$
+
+```{r}
+pbeta(0.5, alpha_prior, beta_prior)
+```
+
+From the result above, we can see that the computed value of $Pr(\theta_A < 0.5)$ is approximately $9.15 \times 10^{-6}$, which is negligibly small. This indicates that, based solely on information from the previous year we already have a strong prior belief that the true pass **probability for Method A exceeds 50%.** In other words, even before incorporating the current data, the prior evidence suggests that it is extremely unlikely for the pass rate to be below one half.
+
+## Question 2 
+
+Now in the current year, we know that **169 out of 296 students have passed the exam using method A, meaning 127 students fail**. Assuming a Binomial likelihood, the posterior distribution for $\theta_A$ is:
+
+$$
+\theta_A \mid x \sim Beta(130 + 169, 70 + 127) = Beta (299, 197)
+$$
+
+```{r}
+#Current sample data (Method A)
+pass_A <- 169
+total_A <- 296 
+fail_A <- 127
+
+#posterior parameters
+alpha_post <- alpha_prior + pass_A
+beta_post <- beta_prior + fail_A
+
+alpha_post
+beta_post
+
+```
+
+### Plotting the posterior distribution
+
+```{r, fig.width=4.5, fig.height=3.0}
+curve(dbeta(x, alpha_post, beta_post),
+      from = 0, to = 1,
+      xlab = expression(theta[A]),
+      ylab = "Density",
+      main = "Posterior Distribution of theta_A")
+```
+
+### Posterior Probability $(Pr(\theta_A > 0.7 |  x_A)$
+
+```{r}
+1 - pbeta(0.7, alpha_post, beta_post)
+```
+
+By combining the prior information with the observed data, we obtain the posterior distribution, which reflects our updated belief about the pass probability for Method A. The posterior probability $Pr(\theta_A > 0.7 | x_A)$ is approximately $2.18 \times 10^{-6}$, indicating that this event is extremely unlikely. This suggests that, even after accounting for the current data, there is virtually no evidence to support the hypothesis that the true pass rate exceeds 70%. In simple terms, while the results indicate that the pass probability is likely greater than 50%, it is highly unlikely to be as large as 70%.
+
+## Question 3 
+
+From the posterior distribution $Beta(299, 197)$, we can calculate the posterior mean:
+
+$$
+\frac{299}{299+197}\approx 0.603
+$$
+
+The value we have obtained above is very close to the hypothesised value $(\theta_A = 0.60).$ This result indicates that, after observing the data, the posterior distribution is centered close to 0.60 and shows no substantial deviation from this value. Consequently, there is no strong evidence against the hypothesis that the true pass probability for Method A is approximately 0.60, as the posterior belief remains consistent with this level.
+
+## Question 4 
+
+The posterior predictive distribution lets us **simulate future observations** given the data we already have.
+
+For Method A, we want to see how many students would pass in a new group of 296 students, using our posterior belief about $(\theta_A)$.
+
+The steps are:
+
+1.  Sample $(\theta_A)$ values from the posterior $(Beta (299, 197))$
+
+2.  For each sampled $(\theta_A)$, simulate the number of passes in $(n_A = 296)$ students using a binomial distribution
+
+```{r}
+#Number of Monte Carlo simulations 
+n_sim <- 1000
+theta_post <- rbeta(n_sim, alpha_post, beta_post)
+xA_pred <- rbinom(n_sim, size = total_A, prob = theta_post)
+head(xA_pred)
+```
+
+### Plot the posterior predictive distribution
+
+```{r,fig.width=4.5, fig.height=3.0}
+hist(xA_pred, breaks = 30,
+     main = "Posterior Predictive Distribution for Method A",
+     xlab = "Number of Students Passing",
+     ylab = "Frequency",
+     col = "yellow",
+     border = "black")
+
+abline(v = pass_A, col = "blue", lwd = 2) #actual observed passes
+legend("topright", legend = c("Observed passes"), col = "blue", lwd = 2)
+```
+
+### Estimate $(Pr(\tilde {x}_A \ge 180 \mid x_A))$
+
+```{r}
+mean(xA_pred >= 180)
+```
+
+### Interpretation (your style)
+
+Using the posterior predictive simulation, we assess how the model predicts the number of students passing in a new sample of 296 students. The resulting histogram shows that the predicted number of passes is concentrated around the observed value of 169, indicating that the model provides a reasonable fit to the data. The probability that the number of passes is at least 180 is estimated from the simulated samples, providing insight into how likely such an outcome would be under the fitted model. Overall, this posterior predictive analysis helps quantify the uncertainty and variability associated with future outcomes.
+
+## Question 5 
+
+Now we will look at both, **Method A and Method B** together. For Method A, we keep the same prior as before $Beta(130, 70)$ and for Method B, as we do not have any prior information, we will use a **flat symmetric prior** $Beta(1,1)$. This basically says we don't have a strong opinion before seeing the data.
+
+We also want to see the difference in pass probabilities:
+
+$$
+\theta_\text{diff} = \theta_B - \theta_A
+$$
+
+This will show whether Method B is more likely to be better than Method A.
+
+#### Stan Model
+
+```{r, message = FALSE, warning= FALSE}
+library(rstan)
+rstan_options(auto_write = TRUE) #save compiled models
+options(mc.cores = parallel :: detectCores()) #run chains in parallel
+
+#data for Stan
+stan_data <- list(
+  y = c(169, 247), #number of passes
+  n = c(296, 380), #total students
+  alpha_prior = c(130, 1),
+  beta_prior = c(70, 1)
+)
+
+#Stan Model
+stan_code <- "
+data{
+  int<lower=0> y[2];   //passes
+  int<lower=0> n[2];  //total students
+  real<lower=0> alpha_prior[2];
+  real<lower=0> beta_prior[2];
+}
+  
+parameters{
+  real<lower=0, upper=1> theta[2]; //pass probabilities
+}
+  
+model{
+  theta[1] ~ beta(alpha_prior[1], beta_prior[1]);
+  theta[2] ~ beta(alpha_prior[2], beta_prior[2]);
+  y ~ binomial(n, theta);
+}
+  
+generated quantities{
+  real theta_diff;
+  theta_diff = theta[2] - theta[1];
+}
+"
+#fit the model
+fit <- stan(model_code = stan_code, data = stan_data, iter = 2000, chains = 4, seed = 123)
+
+print(fit, pars = c("theta", "theta_diff"), probs = c(0.025, 0.5, 0.975))
+```
+
+After fitting the Stan model to both teaching methods, the posterior estimates indicate that the pass probability for **Method A is centered around 0.60**, while that for **Method B is centered around 0.65.** The posterior mean of the difference $\theta_B - \theta_A$ is approximately 0.05, suggesting that Method B may have a higher pass rate than Method A. However, the credible interval for this difference includes zero, indicating that the evidence in favour of Method B is not conclusive. Overall, while the new method appears to perform slightly better, there remains some uncertainty regarding the magnitude of the improvement. The MCMM diagnostics show satisfactory convergence and effective sample sizes, supporting the reliability of these results.
+
+## Question 6
+
+Now we use the **Stan MCMC output** from Part 5 to
+
+1.  Plot the posterior distributions for $\theta_A, \theta_B$ and the difference $\theta_\text{diff} = \theta_B - \theta_A$
+2.  Estimate the Posterior probability that $\theta_\text{diff} < 0$ (i.e. Method B is worse than Method A)
+3.  Comment on what this tells us
+
+### Extract the samples from Stan
+
+```{r}
+#Extract Posterior Samples
+posterior_samples <- extract(fit)
+
+theta_A_samples <- posterior_samples$theta[,1]
+theta_B_samples <- posterior_samples$theta[,2]
+theta_diff_samples <- posterior_samples$theta_diff
+```
+
+### Plot Posterior Distributions
+
+```{r, fig.width=6, fig.height=4}
+
+#Simple density plots
+par(mfrow = c(3,1)) #3 plots stacked
+
+plot(density(theta_A_samples), main="Posterior of theta_A", xlab=expression(theta[A]), col="darkblue")
+abline(v=mean(theta_A_samples), col="orange", lwd=2)
+
+plot(density(theta_B_samples), main="Posterior of theta_B", xlab=expression(theta[B]), col="darkblue")
+abline(v=mean(theta_B_samples), col="orange", lwd=2)
+
+plot(density(theta_diff_samples), main="Posterior of theta_diff (theta_B - theta_A)", xlab=expression(theta[B]-theta[A]), col="darkblue")
+abline(v=mean(theta_diff_samples), col="orange", lwd=2)
+abline(v=0, col="black", lwd=2, lty=2) # reference line at 0
+```
+
+### Posterior probability $\theta_\text{diff} < 0$
+
+```{r}
+mean(theta_diff_samples < 0)
+#Probability that Method B is better than Method A
+mean(theta_diff_samples > 0)
+```
+
+Based on the posterior samples, the estimated pass probability for Method A is centered around 0.60, while that for Method B is centered around 0.65. The posterior distribution of the difference, $\theta_\text{diff} = \theta_B - \theta_A$, is predominantly positive. **The posterior probability that Method B performs worse than Method A is approximately 8% ,** indicating that this scenario is relatively unlikely. Conversely, the posterior probability that Method B outperforms Method A is nearly 92%, providing strong evidence in favour of a modest improvement under the new method. The density plots further show that most of the posterior mass for the difference lies above zero, suggesting that the effect, while small in magnitude, is consistent across posterior draws. Overall, the results indicate that Method B is likely to yield a slightly higher pass rate than Method A, although some uncertainty remains regarding the exact size of the effect.
